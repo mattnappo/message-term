@@ -321,24 +321,19 @@ function init_scr() {
                 input_window.reset();
                 if (!(current_chat in master_keys["keys"])) {
                     fs.readFile(public_path, {encoding: 'utf-8'}, function(err, public_key) {
-                        if (err) console.log(err);
-                        var escaped = public_key.replace(/\n/g, String.raw`\n`);
+                        if (err) return console.log(err);
                         var r = {
-                            "public_key": escaped,
+                            "public_key": public_key,
                             "body": "--REQUEST PUBLIC KEY--"
                         };
-                        pending_send = {
-                            to: current_chat,
-                            message: message
-                        };
+                        pending_send[current_chat] = message;
                         send_message(current_chat, JSON.stringify(r));
                     });
                 } else {
                     forge_message(current_chat, message, true);
                     var public_key = master_keys["keys"][current_chat];
-                    var escaped = public_key.replace(/\n/g, String.raw`\n`);
                     var r = {
-                        "public_key": escaped,
+                        "public_key": public_key,
                         "body": crypto.encrypt_k(message, public_key)
                     };
                     send_message(current_chat, JSON.stringify(r));
@@ -584,27 +579,32 @@ imessage.listen().on("message", (msg) => {
                 var body = decoded_r["body"];
                 var their_public = decoded_r["public_key"];
                 if (body == "--REQUEST PUBLIC KEY--") {
-                    fs.readFile(public_path, {encoding: 'utf-8'}, function(err, public_key) {
-                        if (err) console.log(err);
-                        var escaped = public_key.replace(/\n/g, String.raw`\n`);
-                        var r = {
-                            "public_key": escaped,
-                            "body": "--INCOMING PUBLIC KEY--"
-                        };
-                        send_message(current_chat, JSON.stringify(r));
+                    name_object.then(function(name) {
+                        fs.readFile(public_path, {encoding: 'utf-8'}, function(err, public_key) {
+                            if (err) return console.log(err);
+                            var r = {
+                                "public_key": public_key,
+                                "body": "--INCOMING PUBLIC KEY--"
+                            };
+                            send_message(name, JSON.stringify(r));
+                        });
                     });
                 } else if (body == "--INCOMING PUBLIC KEY--") {
                     name_object.then(function(name) {
                         master_keys["keys"][name] = their_public;
-                        fs.readFile(public_path, {encoding: 'utf-8'}, function(err, public_key) {
-                            if (err) console.log(err);
-                            var escaped = public_key.replace(/\n/g, String.raw`\n`);
-                            var r = {
-                                "public_key": escaped,
-                                "body": crypto.encrypt_k(pending_send[current_chat], their_public)
-                            };
-                            send_message(current_chat, JSON.stringify(r));
-                        });
+                        if (pending_send[name]) {
+                            var pending_msg = pending_send[name];
+                            delete pending_send[name];
+                            fs.readFile(public_path, {encoding: 'utf-8'}, function(err, public_key) {
+                                if (err) return console.log(err);
+                                forge_message(name, pending_msg, true);
+                                var r = {
+                                    "public_key": public_key,
+                                    "body": crypto.encrypt_k(pending_msg, their_public)
+                                };
+                                send_message(name, JSON.stringify(r));
+                            });
+                        }
                     });
                 } else {
                     var decrypted = crypto.decrypt_k(body, private_key);
@@ -668,6 +668,6 @@ imessage.listen().on("message", (msg) => {
 // }
 // console.log(master_keys);
 
-input_window.focus();
+if (input_window) input_window.focus();
 main();
 screen.render();
