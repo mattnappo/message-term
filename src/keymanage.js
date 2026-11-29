@@ -61,7 +61,7 @@ function set_main_key(keyid) {
         });
         return true;
     } else {
-        return true;
+        return false;
     }
 }
 
